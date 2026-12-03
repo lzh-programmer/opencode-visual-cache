@@ -26,7 +26,9 @@ export interface BalanceProvider {
   id: string                    // 唯一标识，同时用作 KV key 命名空间
   name: string                  // 显示名（专有名词，无需 i18n）
   keyPlaceholder?: string       // key 输入框占位（如 "sk-..."）
-  fetchBalance(apiKey: string, signal?: AbortSignal): Promise<BalanceEntry[]>
+  /** 自建网关的服务地址输入提示；存在时设置流程会先要求填写地址。 */
+  baseUrlPlaceholder?: string
+  fetchBalance(apiKey: string, signal?: AbortSignal, baseUrl?: string): Promise<BalanceEntry[]>
 }
 
 const siliconflowProvider: BalanceProvider = {
@@ -156,6 +158,102 @@ const hyperProvider: BalanceProvider = {
     // hyper 积分换算：100 积分 = $5，即 1 积分 = $0.05
     const usd = (Number(balance) * 0.05).toFixed(2)
     return [{ currency: "USD", total: usd }]
+  },
+}
+
+/** 归一化自建网关地址：补全协议，去掉末尾斜杠、`/v1` 与常见接口路径后缀。 */
+export function normalizeBaseUrl(raw: string | undefined): string {
+  if (!raw) return ""
+  let url = raw.trim()
+  if (!url) return ""
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`
+  url = url.replace(/\/+$/, "")
+  // 允许直接粘贴模型请求地址（如 .../v1/chat/completions），回退到站点根
+  url = url.replace(/\/(chat\/completions|completions|responses|messages)$/i, "")
+  return url.replace(/\/v1$/i, "").replace(/\/+$/, "")
+}
+
+/** 站点额度换算参数（`/api/status` 的 quota_per_unit / quota_display_type / usd_exchange_rate）。 */
+interface NewApiSiteInfo {
+  quotaPerUnit: number
+  currency: string
+  exchangeRate: number
+}
+
+/** 读取站点展示设置；失败时按 new-api 默认值（500000 quota = $1）处理。 */
+async function fetchNewApiSiteInfo(baseUrl: string, signal?: AbortSignal): Promise<NewApiSiteInfo> {
+  try {
+    const res = await fetch(`${baseUrl}/api/status`, { headers: { Accept: "application/json" }, signal })
+    if (!res.ok) return { quotaPerUnit: 500000, currency: "USD", exchangeRate: 1 }
+    const json = await res.json() as {
+      data?: {
+        quota_per_unit?: number | string
+        quota_display_type?: string
+        usd_exchange_rate?: number | string
+      }
+    }
+    const data = json.data
+    const quotaPerUnit = asFiniteNumber(data?.quota_per_unit)
+    const exchangeRate = asFiniteNumber(data?.usd_exchange_rate)
+    const type = data?.quota_display_type
+    return {
+      quotaPerUnit: quotaPerUnit && quotaPerUnit > 0 ? quotaPerUnit : 500000,
+      currency: type === "CNY" ? "CNY" : type === "TOKENS" ? "TOKENS" : "USD",
+      exchangeRate: exchangeRate && exchangeRate > 0 ? exchangeRate : 1,
+    }
+  } catch {
+    return { quotaPerUnit: 500000, currency: "USD", exchangeRate: 1 }
+  }
+}
+
+const newapiProvider: BalanceProvider = {
+  id: "newapi",
+  name: "New API",
+  keyPlaceholder: "sk-...",
+  baseUrlPlaceholder: "https://your-newapi.example.com",
+  async fetchBalance(apiKey, signal, baseUrl) {
+    // New API（new-api / one-api）为自建网关：GET /api/usage/token/ 用 sk- key
+    // 返回该令牌的剩余额度（quota 原始单位，默认 500000 = $1）。
+    const base = normalizeBaseUrl(baseUrl)
+    if (!base) throw new BalanceError("NO_BASE_URL")
+    const res = await fetch(`${base}/api/usage/token/`, {
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      signal,
+    })
+    if (!res.ok) {
+      if (res.status === 401) throw new BalanceError("401")
+      if (res.status === 403) throw new BalanceError("403")
+      throw new BalanceError(String(res.status))
+    }
+    const json = await res.json() as {
+      code?: boolean
+      message?: string
+      data?: {
+        total_available?: number | string
+        total_granted?: number | string
+        total_used?: number | string
+        unlimited_quota?: boolean
+      }
+    }
+    const data = json.data
+    if (!data) throw new BalanceError("EMPTY")
+    const site = await fetchNewApiSiteInfo(base, signal)
+    if (data.unlimited_quota === true) {
+      return [{ currency: site.currency, total: "0", display: "\u221e" }]
+    }
+    // total_available 缺失时用 授予 - 已用 兜底
+    const available = asFiniteNumber(data.total_available) ??
+      (asFiniteNumber(data.total_granted) ?? 0) - (asFiniteNumber(data.total_used) ?? 0)
+    if (!Number.isFinite(available)) throw new BalanceError("EMPTY")
+    // TOKENS 展示类型下 quota 原始值即 token 数；货币类型按 quota_per_unit 换算，
+    // CNY 站点再乘汇率（new-api 内部额度始终以 USD 为基准）。
+    if (site.currency === "TOKENS") {
+      const tokens = Math.max(0, Math.round(available))
+      return [{ currency: site.currency, total: String(tokens), display: `${tokens.toLocaleString("en-US")} tokens` }]
+    }
+    const usd = available / site.quotaPerUnit
+    const amount = site.currency === "CNY" ? usd * site.exchangeRate : usd
+    return [{ currency: site.currency, total: Math.max(0, amount).toFixed(2) }]
   },
 }
 
@@ -397,7 +495,7 @@ const openaiProvider: BalanceProvider = {
 }
 
 /** 已注册的 provider 列表（按需追加新适配器）。 */
-export const balanceProviders: BalanceProvider[] = [deepseekProvider, siliconflowProvider, openrouterProvider, moonshotProvider, hyperProvider, openaiProvider]
+export const balanceProviders: BalanceProvider[] = [deepseekProvider, siliconflowProvider, openrouterProvider, moonshotProvider, hyperProvider, newapiProvider, openaiProvider]
 
 /** 按 id 取 provider；未知 id 回退到第一个。 */
 export function getBalanceProvider(id: string): BalanceProvider {

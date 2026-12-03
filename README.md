@@ -204,12 +204,15 @@ npm install -g opencode-visual-cache@latest
 | SiliconFlow | `https://api.siliconflow.cn/v1/user/info` | CNY | `sk-` | ✅ 已支持 |
 | OpenRouter | `https://openrouter.ai/api/v1/credits` | USD | `sk-or-` | ✅ 已支持 |
 | Moonshot | `https://api.moonshot.cn/v1/users/me/balance` | CNY | `sk-` | ✅ 已支持 |
+| New API | `{站点}/api/usage/token/` | USD / CNY | `sk-` | ✅ 已支持（需填站点地址） |
 | 智谱 GLM | 待接入（社区逆向端点，非官方） | CNY | — | ⏳ 希望支持 |
 | xAI | 待接入（需 Management Key + Team ID） | USD | — | ⏳ 希望支持 |
 
 > **Key 来源**：优先使用 `/cache-balance-key` 手动配置的 Key；未手动配置时自动复用 OpenCode 已认证的凭据（`/connect` 配置的 provider）。两者都没有的提供商无法查询余额。
 >
 > **Key 存储**：手动配置的 API Key 明文保存于插件持久化 KV，请勿在共享设备上使用。
+>
+> **New API 站点地址**：New API 为自建网关，需要站点地址。设置 Key 时会先询问地址，并自动预填当前会话模型的 provider 地址（`provider.options.baseURL`），也支持从 opencode 配置文件读取；留空则清除。
 >
 > **自动切换**：默认开启；手动选择提供商后自动关闭，可在 `/cache-balance` 中重新开启。自动切换按当前会话的模型提供商匹配，未配置 Key 的提供商被选中时显示「未配置」提示。
 >

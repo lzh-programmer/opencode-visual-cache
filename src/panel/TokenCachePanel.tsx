@@ -812,6 +812,7 @@ export function TokenCachePanel(props: {
                     if (code === "401") return t("balErr401")
                     if (code === "403") return t("balErr403")
                     if (code === "EMPTY") return t("balErrEmpty")
+                    if (code === "NO_BASE_URL") return t("balErrNoBaseUrl")
                     if (code === "TIMEOUT") return t("balErrTimeout")
                     return t("balError") + (code ? ` (${code})` : "")
                   })()}</span>

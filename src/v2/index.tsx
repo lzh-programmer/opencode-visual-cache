@@ -7,7 +7,7 @@ import { TokenCachePanel } from "../panel/TokenCachePanel"
 import type { BalanceState, PanelApi, PanelSignals } from "../panel/panel-api"
 import { StatusView } from "./status"
 import { mapTheme } from "./theme"
-import { makeCommands, findOpencodeKeyV2 } from "./commands"
+import { makeCommands, findOpencodeKeyV2, findOpencodeBaseUrlV2 } from "./commands"
 import { credentialsDbReady } from "./credentials"
 import { getBalanceProvider } from "../balance-providers"
 import { LANG_META, detectLang, type LangCode } from "../i18n"
@@ -103,9 +103,18 @@ function PluginRoot(props: {
       await credentialsDbReady()
       key = findOpencodeKeyV2(props.context, provider)
     }
+    // 手动地址优先；否则跟随当前会话模型/opencode 配置中的 provider.baseURL（自建网关）
+    const sessionPid = props.api.state.session.get(props.sessionID)?.model?.providerID ?? ""
+    const baseUrl = props.api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.base`, "") ||
+      findOpencodeBaseUrlV2(props.context, provider, sessionPid)
     const set = props.signals.setBalanceState
     if (props.signals.balanceUnsupported()) { set({ status: "idle", data: null, lastFetch: 0, error: undefined, key: undefined }); return }
     if (!key) { set({ status: "idle", data: null, lastFetch: 0, error: undefined, key: undefined }); return }
+    // 自建网关（New API）未配置服务地址时无法查询，直接提示而不是显示为未配置 key
+    if (provider.baseUrlPlaceholder && !baseUrl) {
+      set({ status: "error", data: null, lastFetch: 0, error: "NO_BASE_URL", key: undefined })
+      return
+    }
     const now = Date.now()
     const prev = props.signals.balanceState()
     // key 已更换（重新输入）→ 强制重新查询，绕过缓存
@@ -116,7 +125,7 @@ function PluginRoot(props: {
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; controller.abort() }, 10_000)
     try {
-      const data = await provider.fetchBalance(key, controller.signal)
+      const data = await provider.fetchBalance(key, controller.signal, baseUrl)
       clearTimeout(timer)
       if (seq !== balanceSeq) return // 已被更新的请求取代，丢弃过期结果
       set({ status: "ok", data, lastFetch: Date.now(), error: undefined, key })

@@ -4,7 +4,7 @@ import { createMemo, For, onMount, Show } from "solid-js"
 import type { Context } from "./types"
 import type { PanelApi, PanelSignals } from "../panel/panel-api"
 import { collectLastHitRate } from "./data"
-import { desaturateTo, fmtCompact, formatBalanceText, MAX_SAT, FALLBACK, visualWidth } from "../core"
+import { desaturateTo, fmtCompact, MAX_SAT, FALLBACK, visualWidth } from "../core"
 import { createT } from "../i18n"
 import { mapTheme } from "./theme"
 
@@ -12,8 +12,8 @@ const KV_PREFIX = "cache_panel"
 
 /**
  * 底部状态栏（prompt.footer.status）——对齐 V1 BottomStatusBar 统计段口径：
- * 单条命中率（最后一条有 token 的 assistant 消息）+ 趋势 + Tokens 总量 + 余额。
- * 余额读共享 signals.balanceState（PluginRoot 驱动轮询）；provider 不支持余额时隐藏余额段（对齐 V1）。
+ * 单条命中率（最后一条有 token 的 assistant 消息）+ 趋势 + Tokens 总量。
+ * 余额只在侧边栏展示，状态栏不再重复。
  * 颜色经 mapTheme（V1 形状）——与侧边栏命中率颜色同源，保证两处一致。
  * 显隐受 signals.sectionBottom 控制（/cache-section 切换），启动时从 kv 恢复偏好（对齐 V1）。
  */
@@ -63,15 +63,6 @@ export function StatusView(props: {
     return Math.abs(d) < 0.05 ? null : d
   })
 
-  // 余额文本（对齐 V1）：ok → 数值；loading → …；error → ⚠；idle → -
-  const balanceText = createMemo(() => {
-    const s = props.signals.balanceState()
-    if (s.status === "ok" && s.data) return formatBalanceText(s.data, props.signals.balanceCurrency(), props.signals.exchangeRate())
-    if (s.status === "loading") return "\u2026"
-    if (s.status === "error") return "\u26a0"
-    return "-"
-  })
-
   const segs = createMemo<{ text: string; color: string | undefined }[]>(() => {
     const s = stats()
     const hr = s.hitRate >= 0 ? (Math.floor(s.hitRate * 10) / 10).toFixed(1) + "%" : "--"
@@ -85,10 +76,6 @@ export function StatusView(props: {
     }
     out.push({ text: " \u00b7 " + t("barTok") + " ", color: pal().muted })
     out.push({ text: s ? fmtCompact(s.input + s.read + s.write) : "--", color: pal().text })
-    if (!props.signals.balanceUnsupported()) {
-      out.push({ text: " \u00b7 " + t("barBal") + " ", color: pal().muted })
-      out.push({ text: balanceText(), color: pal().text })
-    }
     out.push({ text: " \u00b7 ", color: pal().muted })
     return out
   })

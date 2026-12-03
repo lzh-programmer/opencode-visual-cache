@@ -48,6 +48,98 @@ function currentSessionID(context: Context): string {
   return ""
 }
 
+declare const process: {
+  env: Record<string, string | undefined>
+  getBuiltinModule?: (id: string) => unknown
+} | undefined
+
+/** 宽松解析 JSONC（去注释与尾逗号）；失败返回 undefined。 */
+function parseJsonc(raw: string): Record<string, unknown> | undefined {
+  try {
+    const cleaned = raw
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/,(\s*[}\]])/g, "$1")
+    return JSON.parse(cleaned) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
+/** 从配置对象的 provider 段取 options.baseURL（按 id 精确/前缀匹配）。 */
+function configBaseUrl(config: Record<string, unknown> | undefined, ids: string[]): string {
+  const providers = config?.provider as Record<string, { options?: Record<string, unknown> }> | undefined
+  if (!providers || typeof providers !== "object") return ""
+  const keys = Object.keys(providers)
+  for (const id of ids) {
+    if (!id) continue
+    const key = keys.find((k) => k.toLowerCase() === id.toLowerCase())
+      ?? keys.find((k) => k.toLowerCase().startsWith(id.toLowerCase()))
+    const options = key ? providers[key]?.options : undefined
+    const base = options?.baseURL ?? options?.baseUrl ?? options?.base_url
+    if (typeof base === "string" && base.trim()) return base.trim()
+  }
+  return ""
+}
+
+/** 兜底读取 opencode 配置文件（OPENCODE_CONFIG → 用户配置 → 项目目录）中的 provider.baseURL。 */
+function readConfiguredBaseUrl(ids: string[], directory: string): string {
+  const loader = typeof process !== "undefined" ? process.getBuiltinModule : undefined
+  const fs = loader?.("node:fs") as { readFileSync(path: string, encoding: "utf8"): string } | undefined
+  if (!fs) return ""
+  const env = typeof process !== "undefined" ? process.env : {}
+  const home = env.HOME || env.USERPROFILE || ""
+  const configHome = env.XDG_CONFIG_HOME || (home ? `${home}/.config` : "")
+  const paths = [
+    env.OPENCODE_CONFIG ?? "",
+    ...(configHome ? [`${configHome}/opencode/opencode.jsonc`, `${configHome}/opencode/opencode.json`] : []),
+    ...(directory ? [`${directory}/opencode.jsonc`, `${directory}/opencode.json`] : []),
+  ]
+  for (const path of paths) {
+    if (!path) continue
+    try {
+      const base = configBaseUrl(parseJsonc(fs.readFileSync(path, "utf8")), ids)
+      if (base) return base
+    } catch { /* try the next config path */ }
+  }
+  return ""
+}
+
+/** 解析自建网关服务地址：当前会话模型的 provider → 余额 provider → opencode 配置文件。
+ *  会话 provider 优先：手动选择 New API 而会话使用自定义中转时，直接沿用当前模型地址。 */
+export function findOpencodeBaseUrlV2(context: Context, provider: BalanceProvider, sessionProviderID = ""): string {
+  const fromProviderList = (pid: string): string => {
+    if (!pid) return ""
+    try {
+      const provs = context.data.location.provider.list() as Array<{ id?: string; options?: Record<string, unknown> }>
+      const id = pid.toLowerCase()
+      const hit = provs.find((p) => String(p.id ?? "").toLowerCase() === id)
+        ?? provs.find((p) => String(p.id ?? "").toLowerCase().startsWith(id))
+      const options = hit?.options
+      const base = options?.baseURL ?? options?.baseUrl ?? options?.base_url
+      return typeof base === "string" ? base.trim() : ""
+    } catch {
+      return ""
+    }
+  }
+  const directory = String((context.location as { directory?: string } | undefined)?.directory ?? "")
+  return fromProviderList(sessionProviderID) ||
+    fromProviderList(provider.id) ||
+    readConfiguredBaseUrl([sessionProviderID, provider.id], directory)
+}
+
+/** 当前会话正在使用的模型 provider id（无会话/未选模型时为空）。 */
+export function currentSessionProviderID(context: Context): string {
+  try {
+    const sid = currentSessionID(context)
+    if (!sid) return ""
+    const session = context.data.session.get(sid) as { model?: { providerID?: string } } | undefined
+    return String(session?.model?.providerID ?? "")
+  } catch {
+    return ""
+  }
+}
+
 /** V2 斜杠命令（对齐 V1 10 个命令的完整行为）。
  *  keymap.layer 必须在组件渲染上下文调用，因此本函数只构建命令数组，
  *  由渲染组件内 layer(() => ({ commands })) 注册。 */
@@ -66,8 +158,29 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
     return p.name + mark + (current && p.id === current ? " *" : "")
   }
 
+  /** 自建网关：先确认服务地址（空输入 = 清除地址并结束本次配置）。返回 false 表示已取消/已清除。 */
+  const promptBalanceBaseUrl = async (provider: BalanceProvider): Promise<boolean> => {
+    if (!provider.baseUrlPlaceholder) return true
+    // 预填顺序：手动保存的地址 → 当前会话模型的地址 → opencode 配置中的 provider.baseURL
+    const initial = api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.base`, "") ||
+      findOpencodeBaseUrlV2(context, provider, currentSessionProviderID(context))
+    const val = await context.ui.dialog.prompt({
+      title: `${provider.name} ${t()("balBaseTitle")}`,
+      description: t()("balBasePrompt", { p: provider.name }),
+      placeholder: provider.baseUrlPlaceholder,
+      ...(initial ? { value: initial } : {}),
+    })
+    if (val === undefined) return false // 取消
+    const base = val.trim()
+    await api.kv.set(`${KV_PREFIX}.balance.${provider.id}.base`, base)
+    signals.setBalanceRefresh(signals.balanceRefresh() + 1)
+    context.ui.toast.show({ message: base ? t()("baseSaved") : t()("baseCleared") })
+    return base.length > 0
+  }
+
   /** 弹出指定 provider 的 API Key 输入框（空清除 / 含 * 保留原 key / 新 key 实时刷新）。 */
   const promptBalanceKey = async (provider: BalanceProvider): Promise<void> => {
+    if (!(await promptBalanceBaseUrl(provider))) return
     const current = api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.key`, "") ?? ""
     const val = await context.ui.dialog.prompt({
       title: provider.name,
@@ -292,8 +405,11 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
           // 切换后立即按新 provider 刷新显示（无 key 时显示 idle，避免残留上一 provider 余额）
           signals.setBalanceRefresh(signals.balanceRefresh() + 1)
           const hasKey = !!api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.key`, "")
-          if (!hasKey) {
-            // 未配置 key → 进入设置流程（对话框保持打开等待输入）
+          const hasBase = !provider.baseUrlPlaceholder ||
+            !!api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.base`, "") ||
+            !!findOpencodeBaseUrlV2(context, provider, currentSessionProviderID(context))
+          if (!hasKey || !hasBase) {
+            // 未配置 key / 服务地址 → 进入设置流程（对话框保持打开等待输入）
             await promptBalanceKey(provider)
           } else {
             context.ui.toast.show({ message: t()("providerManual", { p: provider.name }) })
