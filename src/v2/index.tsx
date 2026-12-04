@@ -13,7 +13,7 @@ import { getBalanceProvider } from "../balance-providers"
 import { LANG_META, detectLang, type LangCode } from "../i18n"
 
 const KV_PREFIX = "cache_panel"
-const BALANCE_POLL_MS = 60 * 60 * 1000 // 1 hour：定时轮询间隔，同时作为成功结果的缓存有效期
+const BALANCE_POLL_MS = 60 * 60 * 1000 // 1 hour
 
 // 环境变量覆盖 + 自动检测（对齐 V1：CACHE_TUI_LANG 优先，其次系统 locale）
 declare const process: { env: Record<string, string | undefined> } | undefined
@@ -95,8 +95,7 @@ function PluginRoot(props: {
   })
 
   // ── 余额轮询：手动 key 优先，缺失时自动复用 OpenCode 已认证 key ──
-  /** force=true 由定时轮询传入：跳过缓存有效期检查，保证实际查询间隔等于 BALANCE_POLL_MS。 */
-  const pollBalance = async (force = false) => {
+  const pollBalance = async () => {
     const provider = getBalanceProvider(props.signals.balanceProviderId())
     let key = props.api.kv.get<string>(`${KV_PREFIX}.balance.${provider.id}.key`, "")
     if (!key) {
@@ -119,7 +118,7 @@ function PluginRoot(props: {
     const now = Date.now()
     const prev = props.signals.balanceState()
     // key 已更换（重新输入）→ 强制重新查询，绕过缓存
-    if (!force && prev.status === "ok" && prev.key === key && now - prev.lastFetch < BALANCE_POLL_MS) return
+    if (prev.status === "ok" && prev.key === key && now - prev.lastFetch < BALANCE_POLL_MS) return
     const seq = ++balanceSeq
     set({ ...prev, status: "loading", error: undefined, key })
     const controller = new AbortController()
@@ -144,8 +143,8 @@ function PluginRoot(props: {
     void props.signals.balanceRefresh()
     untrack(() => { void pollBalance() })
   })
-  // 定时轮询（1 小时，强制刷新）；随插件生命周期清理
-  const balanceTimer = setInterval(() => { void pollBalance(true) }, BALANCE_POLL_MS)
+  // 定时轮询（1 小时）；随插件生命周期清理
+  const balanceTimer = setInterval(pollBalance, BALANCE_POLL_MS)
   onCleanup(() => clearInterval(balanceTimer))
 
   // auto-clear override：用户导航到不同主会话时清除子代理视图（对齐 V1 createSidebarSlot）
