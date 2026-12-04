@@ -203,6 +203,7 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
   }
 
   return [
+    /*
     // ── /cache-currency 切换货币 ──
     {
       id: "opencode-visual-cache.cache.currency",
@@ -366,6 +367,7 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
         context.ui.toast.show({ message: t()("langSwitched") })
       },
     },
+    */
     // ── /cache-balance 切换余额提供商 / 自动切换 ──
     {
       id: "opencode-visual-cache.cache.balance",
@@ -447,6 +449,7 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
         await promptBalanceKey(provider)
       },
     },
+    /*
     // ── /cache-debug-skills 技能检测调试 ──
     {
       id: "opencode-visual-cache.cache.debug-skills",
@@ -486,6 +489,7 @@ export function makeCommands(context: Context, api: PanelApi, signals: PanelSign
         })
       },
     },
+    */
     // ── /cache-session 子代理缓存统计 ──
     {
       id: "opencode-visual-cache.cache.session",
