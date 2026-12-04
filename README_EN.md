@@ -54,15 +54,15 @@ Interested in sub-agent monitoring? Check out [opencode-subagent-magazine](https
 - **Slash Commands**: `/cache-session` `/cache-session-back` `/cache-rate` `/cache-section` `/cache-config` `/cache-lang` for live panel configuration
 - **Sub-Agent Cache View**: `/cache-session` auto-scans and lists sub-agents; select one to switch the panel stats. Use `/cache-session-back` to return to the main session
 - **Loaded Skills**: Detects `skill` tool calls in the session and displays loaded skill names with estimated token footprint
-- **Bottom Status Bar**: single-line hit rate (with trend) · Tokens · Balance in the prompt hint row — visible even with the sidebar closed. **Off by default on opencode 1.x** (turning it on requires a TUI restart, see [4.3](#43-section-visibility)); shown by default on opencode 2.x
+- **Bottom Status Bar**: single-line hit rate (with trend) · Tokens · Balance in the prompt hint row — visible even with the sidebar closed, shown by default
 
 ---
 
 ## 3. Installation
 
-This plugin supports both opencode 1.x and 2.x.
+This plugin requires opencode 2.x.
 
-### 3.1 opencode 2.x
+### 3.1 Installation
 
 opencode 2.x manages TUI plugins through the `plugins` array in `cli.json`; after adding an entry, it is installed and loaded automatically on the next start.
 
@@ -94,38 +94,9 @@ If the file already contains other plugins or settings, just append this object 
 > 2. Declare it in the `plugins` array of `cli.json` as described above
 > 3. Restart opencode
 
-> **Troubleshooting**: If the plugin does not take effect, clear the plugin cache and restart. The V2 cache lives in `~/.cache/opencode/npm`, and the V1 cache in `~/.cache/opencode/packages`.
+> **Troubleshooting**: If the plugin does not take effect, clear the plugin cache under `~/.cache/opencode/npm` and restart.
 
-### 3.2 opencode 1.x
-
-**Option 1: Command (recommended)**
-
-Press **`Ctrl + P`** in OpenCode to open the command palette, search **`install plugin`**, then type:
-
-```
-opencode-visual-cache@latest
-```
-
-Press Enter to install and configure automatically.
-
-**Option 2: Manual**
-
-1. Install the plugin
-
-```bash
-npm install -g opencode-visual-cache@latest
-```
-
-2. Configure the TUI plugin — create or edit `~/.config/opencode/tui.jsonc`:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/tui.json",
-  "plugin": ["opencode-visual-cache@latest"]
-}
-```
-
-### 3.3 Restart OpenCode
+### 3.2 Restart OpenCode
 
 Open any session — the cache stats panel appears in the sidebar.
 
@@ -135,7 +106,7 @@ Open any session — the cache stats panel appears in the sidebar.
 
 ### 4.1 Slash Commands
 
-The plugin supports slash commands and command palette (`Ctrl + P`) for runtime configuration. Changes take effect immediately and are persisted (the **Bottom Bar** toggle is the exception on opencode 1.x — see [4.3 Section Visibility](#43-section-visibility)):
+The plugin supports slash commands and command palette (`Ctrl + P`) for runtime configuration. Changes take effect immediately and are persisted:
 
 | Command | Function | How to use |
 |---------|----------|------------|
@@ -143,7 +114,7 @@ The plugin supports slash commands and command palette (`Ctrl + P`) for runtime 
 | `/cache-session-back` | Return to main session | Switch back to main session from sub-agent cache view |
 | `/cache-currency` | Switch currency | Pick from a list (USD / CNY / EUR / JPY / GBP / KRW); default exchange rate auto-filled |
 | `/cache-rate` | Adjust exchange rate | Enter a custom rate (e.g. `7.2` for CNY) |
-| `/cache-section` | Toggle sections & border | Independently show/hide Detail, Model & Pricing, Token Distribution, Loaded Skills, Balance, Bottom Bar, or the panel border (Bottom Bar is off by default on opencode 1.x; turning it on requires a TUI restart) |
+| `/cache-section` | Toggle sections & border | Independently show/hide Detail, Model & Pricing, Token Distribution, Loaded Skills, Balance, Bottom Bar, or the panel border |
 | `/cache-config` | View current config | Displays currency, rate, and section visibility |
 | `/cache-lang` | Switch display language | Pick Chinese or English from the dialog — takes effect immediately, no restart needed |
 | `/cache-balance` | Balance query settings | Pick a balance provider (menu shows key source: user key / OpenCode / not set) / toggle auto-switch |
@@ -182,13 +153,9 @@ Three sub-sections can be toggled independently to save sidebar space:
 - **Estimated Token Dist.**: per-role token breakdown
 - **Loaded Skills**: skill names the LLM actually loaded via the `skill` tool, with estimated token counts
 - **Balance**: the selected provider's account balance (multi-provider with auto-switch)
-- **Bottom Status Bar**: the single-line hit rate · Tokens · Balance stats in the prompt hint row (**off by default on opencode 1.x**)
+- **Bottom Status Bar**: the single-line hit rate · Tokens · Balance stats in the prompt hint row
 
-Toggled via `/cache-section` — takes effect instantly with no restart (the **Bottom Status Bar** is the exception, see below). The same command also toggles the panel **border**; turning it off removes the outline and padding so content fills the full width.
-
-> **The Bottom Bar is off by default on opencode 1.x; turning it on requires a TUI restart**: on opencode 1.x the hint row can only carry the bar by rebuilding the host's `session_prompt` slot, and that slot uses replace mode — **every rebuilder's output is rendered side by side**. If another plugin rebuilds `session_prompt` as well (e.g. [`oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent)), you get **duplicate input boxes**. This plugin therefore does not claim that slot by default, and the hint row shows the host's default path.
->
-> Run `/cache-section` to turn the **Bottom Bar** on and **restart the TUI** to show the stats (this claims the slot and is mutually exclusive with such plugins). opencode 2.x uses a dedicated `prompt.footer.status` slot, so there is no such conflict and the bar is **shown by default**.
+Toggled via `/cache-section` — takes effect instantly with no restart. The same command also toggles the panel **border**; turning it off removes the outline and padding so content fills the full width.
 
 > **About Token Dist. values**: "Reasoning" is an exact value from the API; the other rows (system / user / sub-agent instr / tool call / tool result) are **estimates** — the API only reports total token counts, not how they split across content types, so the plugin collects text per content type and approximates via character counting. Values are indicative only. OpenCode runtime-injected system prompt content (environment info, skill catalog, tool schema definitions — see [`system.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/session/system.ts), [`tools.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/session/tools.ts)) is not covered by these estimates.
 
@@ -226,27 +193,23 @@ Supported balance providers:
 
 ## 5. Update
 
-Due to a [known OpenCode issue #6774](https://github.com/anomalyco/opencode/issues/6774), the plugin cache locks to the version installed at first setup and does **not** auto-detect newer releases on npm.
+opencode pins the resolved plugin version in the `~/.cache/opencode/npm` cache. To update:
 
-To update:
-
-**1. Clear the OpenCode plugin cache**
+**1. Clear the plugin cache**
 
 ```powershell
 # Windows
-Remove-Item -Recurse -Force "$env:USERPROFILE\.cache\opencode\packages\opencode-visual-cache@latest"
+Remove-Item -Recurse -Force "$env:USERPROFILE\.cache\opencode\npm\opencode-visual-cache@latest"
 ```
 
 ```bash
 # macOS / Linux
-rm -rf ~/.cache/opencode/packages/opencode-visual-cache@latest
+rm -rf ~/.cache/opencode/npm/opencode-visual-cache@latest
 ```
 
-**2. Re-install the plugin**
+**2. Restart OpenCode**
 
-Press **`Ctrl + P`** in OpenCode → `install plugin` → `opencode-visual-cache@latest` → Enter
-
-**3. Restart OpenCode**
+It reinstalls and loads the version declared in `cli.json` on the next start.
 
 ---
 

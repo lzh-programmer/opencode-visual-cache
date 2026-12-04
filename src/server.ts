@@ -1,19 +1,12 @@
-import type { Plugin, PluginModule } from "@opencode-ai/plugin"
-
-const server: Plugin = async () => ({})
-
 /**
- * V2 (opencode2) requires the default export to expose an `id` plus a
- * `setup` (or `effect`) function. This plugin has no server-side behavior,
- * so an empty setup keeps the module schema-valid and active on V2 while the
- * `server` field stays for V1 detection.
+ * V2 (opencode2) server 端入口（package.json exports["./server"]）。
+ * 本插件无 server 端行为；宿主 server 进程加载插件时会校验默认导出，
+ * 空 setup 让模块保持 schema 合法，同时避免回退去加载 TUI 入口
+ * （其 setup 依赖 context.renderer）。
  */
-const setup = async () => {}
-
-const mod: PluginModule & { setup: () => Promise<void> } = {
+const mod: { id: string; setup: () => Promise<void> } = {
   id: "opencode-visual-cache",
-  server,
-  setup,
+  setup: async () => {},
 }
 
 export default mod

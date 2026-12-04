@@ -2,11 +2,11 @@
 // 用法: node scripts/prepare-v2-publish.mjs <version>
 // 改写 package.json 为 v2 (oc2) 版本：
 //   - version = 指定版本（如 1.7.0-oc2）
-//   - exports["./server"] → ./dist/server.js（V1 空实现；V2 server 端加载它不会触发
+//   - exports["./server"] → ./dist/server.js（server 端空实现；V2 server 端加载它不会触发
 //     TUI 代码——v2.js 的 setup 访问 context.renderer，server context 无该字段会崩溃）
 //   - main/exports["."] 指向 v2.js（备用）
 //   - peerDependencies 替换为 v2.js 实际运行时依赖（build.tui.mjs external: @opentui/*、solid-js）
-// 其余字段（scripts/files/bin 等）原样保留。发布后由 git checkout HEAD -- package.json 恢复。
+// 其余字段（scripts/files 等）原样保留。发布后由 git checkout HEAD -- package.json 恢复。
 import { readFileSync, writeFileSync } from "fs"
 
 const version = process.argv[2]

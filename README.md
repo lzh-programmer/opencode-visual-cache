@@ -54,15 +54,15 @@
 - **斜杠命令**：`/cache-session` `/cache-session-back` `/cache-rate` `/cache-section` `/cache-config` `/cache-lang` 动态配置面板
 - **子代理缓存查看**：`/cache-session` 自动扫描并列出子代理，选择一个即可切换面板显示其缓存统计，支持 `/cache-session-back` 返回主会话
 - **已加载技能**：检测 session 中 LLM 调用 `skill` tool 的记录，展示已加载技能名及估算 Token 占用
-- **底部状态栏**：输入框提示行单行显示 命中率（含趋势）· Tokens · 余额，关闭侧边栏也能随时看到缓存统计。opencode 1.x 下**默认关闭**（开启需重启 TUI 生效，见 [4.3](#43-区块可见性)），opencode 2.x 下默认显示
+- **底部状态栏**：输入框提示行单行显示 命中率（含趋势）· Tokens · 余额，关闭侧边栏也能随时看到缓存统计，默认显示
 
 ---
 
 ## 3. 安装
 
-本插件同时支持 opencode 1.x 与 2.x。
+本插件仅支持 opencode 2.x。
 
-### 3.1 opencode 2.x
+### 3.1 安装
 
 opencode 2.x 的 TUI 插件由 `cli.json` 的 `plugins` 管理；添加条目后，下次启动 opencode 时会自动安装并加载。
 
@@ -94,38 +94,9 @@ opencode 2.x 的 TUI 插件由 `cli.json` 的 `plugins` 管理；添加条目后
 > 2. 按上述方式在 `cli.json` 的 `plugins` 中声明
 > 3. 重启 opencode
 
-> **排障**：若插件未生效，可清理插件缓存后重启。V2 缓存在 `~/.cache/opencode/npm`，V1 在 `~/.cache/opencode/packages`。
+> **排障**：若插件未生效，可清理 `~/.cache/opencode/npm` 下的插件缓存后重启。
 
-### 3.2 opencode 1.x
-
-**方式一：命令安装（推荐）**
-
-在 OpenCode 中按 **`Ctrl + P`** 打开命令面板，搜索 **`install plugin`**，输入：
-
-```
-opencode-visual-cache@latest
-```
-
-回车即可完成安装与配置。
-
-**方式二：手动安装**
-
-1. 安装插件
-
-```bash
-npm install -g opencode-visual-cache@latest
-```
-
-2. 配置 TUI 插件 —— 创建或编辑 `~/.config/opencode/tui.jsonc`：
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/tui.json",
-  "plugin": ["opencode-visual-cache@latest"]
-}
-```
-
-### 3.3 重启 OpenCode
+### 3.2 重启 OpenCode
 
 进入任意 session，侧边栏即可看到缓存统计面板。
 
@@ -135,7 +106,7 @@ npm install -g opencode-visual-cache@latest
 
 ### 4.1 斜杠命令
 
-插件支持通过斜杠命令或命令面板（`Ctrl + P`）动态调整配置，设置即时生效并持久化（**底部状态栏**开关例外，见 [4.3 区块可见性](#43-区块可见性)）：
+插件支持通过斜杠命令或命令面板（`Ctrl + P`）动态调整配置，设置即时生效并持久化：
 
 | 命令 | 功能 | 使用方式 |
 |------|------|---------|
@@ -143,7 +114,7 @@ npm install -g opencode-visual-cache@latest
 | `/cache-session-back` | 返回主会话统计 | 从子代理缓存视图切回主会话 |
 | `/cache-currency` | 切换货币单位 | 从列表选择货币（USD / CNY / EUR / JPY / GBP / KRW），自动填入默认汇率 |
 | `/cache-rate` | 调整汇率乘数 | 输入自定义汇率（如 `7.2`），用于费用换算 |
-| `/cache-section` | 开关区块与边框 | 独立控制 Token 明细 / 模型与定价 / 估算 Token 分布 / 已加载技能 / 余额 / 底部状态栏 / 面板边框的显隐（底部状态栏在 opencode 1.x 下默认关闭，开启需重启 TUI 生效） |
+| `/cache-section` | 开关区块与边框 | 独立控制 Token 明细 / 模型与定价 / 估算 Token 分布 / 已加载技能 / 余额 / 底部状态栏 / 面板边框的显隐 |
 | `/cache-config` | 查看当前配置 | 弹出当前货币、汇率、区块可见性状态 |
 | `/cache-lang` | 切换显示语言 | 从列表选择中文或 English，界面即时切换，无需重启 |
 | `/cache-balance` | 余额查询设置 | 选择余额提供商（菜单标注 Key 来源：用户 key / OpenCode / 未配置）/ 开关自动切换 |
@@ -182,13 +153,9 @@ npm install -g opencode-visual-cache@latest
 - **估算 Token 分布**：按角色拆分的 Token 估算
 - **已加载技能**：session 中 LLM 实际调用过的 Skill 名及估算 Token 占用
 - **余额**：当前提供商账户余额（多提供商 + 自动切换）
-- **底部状态栏**：输入框提示行的 命中率 · Tokens · 余额 单行统计（opencode 1.x 下默认关闭）
+- **底部状态栏**：输入框提示行的 命中率 · Tokens · 余额 单行统计
 
-通过 `/cache-section` 切换后即时生效、无需重启（**底部状态栏**例外，见下）。此外，该命令还可以开关面板的**外边框**——关闭后内容会顶格显示，释放额外空间。
-
-> **底部状态栏在 opencode 1.x 下默认关闭、开启需重启 TUI**：opencode 1.x 的输入框只有重建宿主的 `session_prompt` 插槽才能挂状态栏，而该插槽为 replace 模式——**多个重建者会被同时渲染**。若同时使用其它同样重建 `session_prompt` 的插件（如 [`oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent)），会出现**重复输入框**。因此本插件默认不占用该插槽，提示行显示宿主默认路径。
->
-> 用 `/cache-section` 开启**底部状态栏**并**重启 TUI** 即可显示统计（此时会占用该插槽，与同类插件互斥）。opencode 2.x 使用独立的 `prompt.footer.status` 插槽，不存在此冲突，**默认显示**。
+通过 `/cache-section` 切换后即时生效、无需重启。此外，该命令还可以开关面板的**外边框**——关闭后内容会顶格显示，释放额外空间。
 
 > **关于 Token 分布数值**：分布面板中"推理"为 API 返回的**精确值**；"系统提示"/"用户"/"子代理指令"/"Tool 调用"/"Tool 结果"为**估算值**——API 仅返回 token 总量，无法拆分各内容类型，插件按内容类型收集文本后基于字符计数近似估算，数值仅供参考。OpenCode 运行时注入的系统提示内容（环境信息、Skill 目录、工具 Schema 定义等，详见 [`system.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/session/system.ts)、[`tools.ts`](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/session/tools.ts)）不在此估算范围内。
 
@@ -226,27 +193,23 @@ npm install -g opencode-visual-cache@latest
 
 ## 5. 更新
 
-由于 [OpenCode 已知问题 #6774](https://github.com/anomalyco/opencode/issues/6774)，插件缓存会锁死在首次安装时的版本，不会自动检测 npm 上的新版本。
+opencode 会把插件按解析到的具体版本固定在 `~/.cache/opencode/npm` 缓存里。需要更新时：
 
-更新步骤：
-
-**1. 清除 OpenCode 插件缓存**
+**1. 清除插件缓存**
 
 ```powershell
 # Windows
-Remove-Item -Recurse -Force "$env:USERPROFILE\.cache\opencode\packages\opencode-visual-cache@latest"
+Remove-Item -Recurse -Force "$env:USERPROFILE\.cache\opencode\npm\opencode-visual-cache@latest"
 ```
 
 ```bash
 # macOS / Linux
-rm -rf ~/.cache/opencode/packages/opencode-visual-cache@latest
+rm -rf ~/.cache/opencode/npm/opencode-visual-cache@latest
 ```
 
-**2. 重新安装插件**
+**2. 重启 OpenCode**
 
-在 OpenCode 中按 **`Ctrl + P`** → `install plugin` → `opencode-visual-cache@latest` → 回车
-
-**3. 重启 OpenCode**
+下次启动时会按 `cli.json` 中的版本重新安装并加载。
 
 ---
 

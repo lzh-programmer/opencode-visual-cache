@@ -3,7 +3,7 @@
   "version": "1.7.5",
   "description": "OpenCode TUI plugin displaying real-time token cache hit rate in the sidebar",
   "type": "module",
-  "types": "dist/index.d.ts",
+  "types": "dist/v2/index.d.ts",
   "exports": {
     "./server": {
       "import": "./dist/server.js",
@@ -19,13 +19,9 @@
   "files": [
     "dist",
     "tui",
-    "install.mjs",
     "README.md",
     "README_EN.md"
   ],
-  "bin": {
-    "opencode-visual-cache": "install.mjs"
-  },
   "scripts": {
     "build": "tsc --emitDeclarationOnly && node build.tui.mjs",
     "build:tui": "node build.tui.mjs",
